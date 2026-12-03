@@ -17,6 +17,7 @@ SPCTL = "/usr/sbin/spctl"
 SOCKETFILTERFW = "/usr/libexec/ApplicationFirewall/socketfilterfw"
 SYSADMINCTL = "/usr/sbin/sysadminctl"
 SYSTEMSETUP = "/usr/sbin/systemsetup"
+LAUNCHCTL = "/bin/launchctl"
 PLUTIL = "/usr/bin/plutil"
 DSCL = "/usr/bin/dscl"
 
@@ -226,20 +227,54 @@ def check_stealth(ctx: Context) -> Outcome:
     return outcome(Status.ERROR, "Unrecognised socketfilterfw output.")
 
 
+def _sshd_state_from_launchd(ctx: Context) -> Optional[str]:
+    """Read sshd's state from the launchd override database ("on", "off" or None).
+
+    `launchctl print-disabled system` lists lines such as
+    `"com.openssh.sshd" => disabled` (macOS 11+) or `=> true` (older; true means disabled).
+    """
+    res = ctx.runner.run([LAUNCHCTL, "print-disabled", "system"])
+    if not res.ok:
+        return None
+    match = re.search(r'"com\.openssh\.sshd"\s*=>\s*(\w+)', res.stdout)
+    if not match:
+        return None
+    value = match.group(1).lower()
+    if value in ("enabled", "false"):
+        return "on"
+    if value in ("disabled", "true"):
+        return "off"
+    return None
+
+
 @check("remote_login", "Remote Login (SSH)", "Network")
 def check_remote_login(ctx: Context) -> Outcome:
+    fix = "Disable Remote Login unless it is required and restricted to specific users."
     res = ctx.runner.run([SYSTEMSETUP, "-getremotelogin"])
     text = res.stdout + res.stderr
     if "administrator access" in text.lower():
         return outcome(Status.SKIP, "Requires administrator privileges to read.",
                        "Re-run with sudo to evaluate this control.")
+    if res.ok and re.search(r"Remote Login:\s*On", text):
+        return outcome(Status.WARN, "Remote Login (SSH) is on", fix, state="on", source="systemsetup")
+    if res.ok and re.search(r"Remote Login:\s*Off", text):
+        return outcome(Status.PASS, "Remote Login (SSH) is off", state="off", source="systemsetup")
+
+    # macOS 13 and later refuse `systemsetup -getremotelogin` unless the calling process has
+    # Full Disk Access, even as root. Fall back to the launchd override database.
+    needs_fda = "full disk access" in text.lower()
+    if needs_fda or res.not_found:
+        state = _sshd_state_from_launchd(ctx)
+        if state == "on":
+            return outcome(Status.WARN, "Remote Login (SSH) is on", fix, state="on", source="launchctl")
+        if state == "off":
+            return outcome(Status.PASS, "Remote Login (SSH) is off", state="off", source="launchctl")
+        if needs_fda:
+            return outcome(Status.SKIP, "Could not read Remote Login: systemsetup needs Full Disk Access.",
+                           "Grant Full Disk Access to the app running this tool, or check System Settings "
+                           "> General > Sharing.")
     if not res.ok:
         return command_failure(res)
-    if re.search(r"Remote Login:\s*On", text):
-        return outcome(Status.WARN, "Remote Login (SSH) is on",
-                       "Disable Remote Login unless it is required and restricted to specific users.", state="on")
-    if re.search(r"Remote Login:\s*Off", text):
-        return outcome(Status.PASS, "Remote Login (SSH) is off", state="off")
     return outcome(Status.ERROR, "Unrecognised systemsetup output.")
 
 

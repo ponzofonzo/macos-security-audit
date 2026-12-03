@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "tool": {
     "name": "macos-security-audit",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "generated_at": "2026-01-15T12:00:00+00:00",
   "data_source": "replay:hardened.json",
@@ -112,7 +112,8 @@
       "status": "pass",
       "summary": "Remote Login (SSH) is off",
       "details": {
-        "state": "off"
+        "state": "off",
+        "source": "systemsetup"
       },
       "remediation": ""
     },

@@ -89,6 +89,32 @@ class RemoteLoginTests(unittest.TestCase):
         r = run_one("remote_login", {self.CMD: (1, "You need administrator access to run this tool... exiting!\n")})
         self.assertEqual(r.status, Status.SKIP)
 
+    FDA = "Turning Remote Login on or off requires Full Disk Access privileges.\n"
+    LAUNCHCTL = "/bin/launchctl print-disabled system"
+
+    def test_no_full_disk_access_falls_back_to_launchctl(self):
+        on = run_one("remote_login", {self.CMD: (1, self.FDA),
+                                      self.LAUNCHCTL: (0, 'disabled services = {\n\t"com.openssh.sshd" => enabled\n}\n')})
+        self.assertEqual(on.status, Status.WARN)
+        self.assertEqual(on.details["source"], "launchctl")
+        off = run_one("remote_login", {self.CMD: (1, self.FDA),
+                                       self.LAUNCHCTL: (0, 'disabled services = {\n\t"com.openssh.sshd" => disabled\n}\n')})
+        self.assertEqual(off.status, Status.PASS)
+
+    def test_launchctl_older_true_false_format(self):
+        r = run_one("remote_login", {self.CMD: (1, self.FDA),
+                                     self.LAUNCHCTL: (0, '\t"com.openssh.sshd" => false\n')})
+        self.assertEqual(r.status, Status.WARN)
+        r = run_one("remote_login", {self.CMD: (1, self.FDA),
+                                     self.LAUNCHCTL: (0, '\t"com.openssh.sshd" => true\n')})
+        self.assertEqual(r.status, Status.PASS)
+
+    def test_no_full_disk_access_and_sshd_unlisted_is_skip(self):
+        r = run_one("remote_login", {self.CMD: (1, self.FDA),
+                                     self.LAUNCHCTL: (0, '\t"com.apple.ftpd" => disabled\n')})
+        self.assertEqual(r.status, Status.SKIP)
+        self.assertIn("Full Disk Access", r.summary)
+
 
 class ScreenLockTests(unittest.TestCase):
     CMD = "/usr/sbin/sysadminctl -screenLock status"

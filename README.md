@@ -30,7 +30,7 @@ gives a simple score.
 | `security_updates` | System integrity | Security Responses and system data files install automatically | — | Either one off | `com.apple.SoftwareUpdate` (local + managed) |
 | `firewall` | Network | On / Block all | — | Off | `socketfilterfw --getglobalstate` |
 | `firewall_stealth` | Network | On | Off | — | `socketfilterfw --getstealthmode` |
-| `remote_login` | Network | Off | On | — | `systemsetup -getremotelogin` (**needs sudo**) |
+| `remote_login` | Network | Off | On | — | `systemsetup -getremotelogin` (**needs sudo**), falling back to `launchctl print-disabled system` when macOS 13+ requires Full Disk Access |
 | `screen_lock` | Access control | Immediate or ≤ 5 s | > 5 s | Off | `sysadminctl -screenLock status` |
 | `guest_account` | Access control | Disabled | — | Enabled | `com.apple.loginwindow` (local + managed) |
 | `auto_login` | Access control | Disabled | — | Enabled | `com.apple.loginwindow` |

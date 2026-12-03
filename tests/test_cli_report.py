@@ -95,10 +95,15 @@ class CliTests(unittest.TestCase):
 
         with mock.patch.object(cli.sys, "platform", "darwin"), mock.patch.object(CommandRunner, "run", spy):
             run_cli("--quiet")
-        self.assertEqual(len(calls), 15)
+        # 15 checks' commands, plus the launchctl fallback for remote_login when systemsetup is missing.
+        self.assertEqual(len(calls), 16)
+        tokens = [arg for c in calls for arg in c]
         flat = " ".join(" ".join(c) for c in calls)
-        for forbidden in ("enable", "disable", "--set", "-setremotelogin", "-screenLock on", "-screenLock off",
-                          "binary1", "write", "-create", "-delete", "-append"):
+        # Whole-argument matches, so read-only verbs like `launchctl print-disabled` are allowed.
+        for forbidden in ("enable", "disable", "on", "off", "write", "-create", "-delete", "-append",
+                          "-setremotelogin", "load", "unload", "bootout", "bootstrap", "kickstart"):
+            self.assertNotIn(forbidden, tokens)
+        for forbidden in ("--set", "-set", "-screenLock on", "-screenLock off", "binary1"):
             self.assertNotIn(forbidden, flat)
 
 
